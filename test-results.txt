@@ -1,0 +1,6 @@
+=== RUN   TestTasks
+--- PASS: TestTasks (0.00s)
+=== RUN   TestTable
+--- PASS: TestTable (0.00s)
+PASS
+ok  	Lab001_DataOrganization	0.004s

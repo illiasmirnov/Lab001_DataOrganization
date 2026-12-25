@@ -1,0 +1,239 @@
+<!doctype html><html lang="uk"><meta charset="utf-8"><title>Lab001_DataOrganization</title><style>body{max-width:950px;margin:4% auto;padding:0 4%;font:18px/1.5 Georgia,serif;color:#15273a}h1,h2,h3{font-family:system-ui;color:#124e64}img{width:100%}pre{font:14px/1.45 monospace;background:#eff4f6;padding:16px;white-space:pre-wrap;overflow-wrap:anywhere}summary{cursor:pointer;padding:10px}@media print{pre{font-size:9pt}}</style><h1>Звіт до лабораторної роботи №1</h1><h2>Організація даних та їх структурування</h2><p>Ілля Смирнов · ПЗПІ-23-10 · Варіант 19</p><h2>1. Мета роботи</h2><p>Отримання студентами практичних навичок створення та реалізації простих конструкцій (розгалуження, перемикачі, цикли), масивів, зрізів, карт, рядків та структур.</p><h2>2. Завдання та реалізація</h2><p>1. Логічна перевірка суми A і B на перевищення 32767 (без переповнення самого обчислення).</p><p>2. Перетворення маси у кілограми через мапу: 1 — мг, 2 — г, 3 — кг, 4 — ц, 5 — т.</p><p>3. Табулювання y = cos(x²) · exp(−x) на [0,3; 5] з кроком 0,1. Підрахунок від’ємних значень.</p><p>4. Видалення першого максимального елемента; вставлення N елементів (довжина Insert) з позиції K; стабільне розміщення парних значень перед непарними; пошук усіх позицій заданого ключа.</p><p>5. Для кожного рядка, у якому всі елементи кратні 3, визначення кількості від’ємних кратних 3 чисел.</p><p>6. Сортування слів за збільшенням довжини з підтримкою Unicode.</p><p>7. Фільтрація співробітників (стаж понад 10 років і зарплата понад 15000 грн); видалення першого найдовшого рядка.</p><h2>3. Програмний код</h2><p>Команда запуску в каталозі проєкту — <code>go run .</code>. Перевірка — <code>go test ./...</code>.</p><details open><summary>main.go</summary><pre>package main
+
+import (
+	&quot;encoding/json&quot;
+	&quot;errors&quot;
+	&quot;fmt&quot;
+	&quot;math&quot;
+	&quot;math/big&quot;
+	&quot;os&quot;
+	&quot;sort&quot;
+	&quot;strings&quot;
+	&quot;unicode&quot;
+	&quot;unicode/utf8&quot;
+)
+
+type Employee struct {
+	Name   string
+	Salary float64
+	Stage  int
+}
+type Input struct {
+	A, B int64
+	Unit int
+	Mass float64
+
+	Array, Insert []int
+	K, Key        int
+	Matrix        [][]int
+	Text          string
+	Employees     []Employee
+	Lines         []string
+}
+
+func sum(a, b int64) (*big.Int, bool) {
+	s := new(big.Int).Add(big.NewInt(a), big.NewInt(b))
+	return s, s.Cmp(big.NewInt(32767)) &gt; 0
+}
+func kg(unit int, mass float64) (float64, error) {
+	factors := map[int]float64{1: 1e-6, 2: 1e-3, 3: 1, 4: 100, 5: 1000}
+	f, ok := factors[unit]
+	if !ok || mass &lt; 0 || math.IsNaN(mass) || math.IsInf(mass, 0) || math.IsInf(mass*f, 0) {
+		return 0, errors.New(&quot;некоректна одиниця або маса&quot;)
+	}
+	return f * mass, nil
+}
+
+// table обчислює 48 вузлів без накопичення похибки кроку.
+func table() ([48]float64, int) {
+	var values [48]float64
+	count := 0
+	for i := range values {
+		x := float64(3+i) / 10
+		values[i] = math.Cos(x*x) * math.Exp(-x)
+		if values[i] &lt; 0 {
+			count++
+		}
+	}
+	return values, count
+}
+func removeMax(a []int) ([]int, error) {
+	if len(a) == 0 {
+		return nil, errors.New(&quot;масив порожній&quot;)
+	}
+	idx := 0
+	for i, v := range a {
+		if v &gt; a[idx] {
+			idx = i
+		}
+	}
+	r := append([]int{}, a[:idx]...)
+	return append(r, a[idx+1:]...), nil
+}
+func insertAt(a, values []int, k int) ([]int, error) {
+	if k &lt; 1 || k &gt; len(a)+1 {
+		return nil, errors.New(&quot;К поза межами масиву&quot;)
+	}
+	r := append([]int{}, a[:k-1]...)
+	r = append(r, values...)
+	return append(r, a[k-1:]...), nil
+}
+func parity(a []int) []int {
+	r := make([]int, 0, len(a))
+	for _, v := range a {
+		if v%2 == 0 {
+			r = append(r, v)
+		}
+	}
+	for _, v := range a {
+		if v%2 != 0 {
+			r = append(r, v)
+		}
+	}
+	return r
+}
+func findKey(a []int, key int) []int {
+	var r []int
+	for i, v := range a {
+		if v == key {
+			r = append(r, i+1)
+		}
+	}
+	return r
+}
+func negativeMultiples(rows [][]int) (map[int]int, error) {
+	if len(rows) == 0 || len(rows[0]) == 0 {
+		return nil, errors.New(&quot;матриця порожня&quot;)
+	}
+	r := map[int]int{}
+	for i, row := range rows {
+		if len(row) != len(rows[0]) {
+			return nil, errors.New(&quot;матриця має бути прямокутною&quot;)
+		}
+		all := true
+		count := 0
+		for _, v := range row {
+			if v%3 != 0 {
+				all = false
+			}
+			if v &lt; 0 &amp;&amp; v%3 == 0 {
+				count++
+			}
+		}
+		if all {
+			r[i+1] = count
+		}
+	}
+	return r, nil
+}
+func words(s string) []string {
+	return strings.FieldsFunc(s, func(r rune) bool { return !unicode.IsLetter(r) &amp;&amp; !unicode.IsNumber(r) &amp;&amp; r != &#x27;\&#x27;&#x27; &amp;&amp; r != &#x27;’&#x27; })
+}
+func sortByLength(s string) []string {
+	w := words(s)
+	sort.SliceStable(w, func(i, j int) bool { return utf8.RuneCountInString(w[i]) &lt; utf8.RuneCountInString(w[j]) })
+	return w
+}
+func senior(e []Employee) []Employee {
+	var r []Employee
+	for _, v := range e {
+		if v.Stage &gt; 10 &amp;&amp; v.Salary &gt; 15000 {
+			r = append(r, v)
+		}
+	}
+	return r
+}
+func removeLongest(a []string) []string {
+	if len(a) == 0 {
+		return nil
+	}
+	idx := 0
+	for i, v := range a {
+		if utf8.RuneCountInString(v) &gt; utf8.RuneCountInString(a[idx]) {
+			idx = i
+		}
+	}
+	return append(append([]string{}, a[:idx]...), a[idx+1:]...)
+}
+func run(in Input) error {
+	fmt.Println(&quot;Лабораторна робота №1 — варіант 19&quot;)
+	fmt.Println(&quot;\n1. Перевірка переповнення&quot;)
+	s, overflow := sum(in.A, in.B)
+	if overflow {
+		fmt.Println(&quot;Переповнення: сума перевищує 32767&quot;)
+	} else {
+		fmt.Println(&quot;Сума:&quot;, s)
+	}
+	fmt.Println(&quot;\n2. Перетворення маси&quot;)
+	m, e := kg(in.Unit, in.Mass)
+	if e != nil {
+		return e
+	}
+	fmt.Printf(&quot;Маса: %.9g кг\n&quot;, m)
+	fmt.Println(&quot;\n3. Таблиця y = cos(x²) · exp(−x)&quot;)
+	values, count := table()
+	fmt.Println(&quot; x   |       y&quot;)
+	for i, y := range values {
+		fmt.Printf(&quot;%4.1f | % .9f\n&quot;, float64(i+3)/10, y)
+	}
+	fmt.Printf(&quot;Від’ємних значень: %d із %d\n&quot;, count, len(values))
+	fmt.Println(&quot;\n4. Одновимірний масив&quot;)
+	fmt.Println(&quot;Початковий:&quot;, in.Array)
+	a, e := removeMax(in.Array)
+	if e != nil {
+		return e
+	}
+	fmt.Println(&quot;Без першого максимуму:&quot;, a)
+	a, e = insertAt(a, in.Insert, in.K)
+	if e != nil {
+		return e
+	}
+	fmt.Println(&quot;Після вставки:&quot;, a)
+	a = parity(a)
+	fmt.Println(&quot;Парні перед непарними:&quot;, a)
+	fmt.Println(&quot;Номери елементів із ключем:&quot;, findKey(a, in.Key))
+	fmt.Println(&quot;\n5. Двовимірний масив&quot;)
+	for _, row := range in.Matrix {
+		fmt.Println(row)
+	}
+	r, e := negativeMultiples(in.Matrix)
+	if e != nil {
+		return e
+	}
+	for i := 1; i &lt;= len(in.Matrix); i++ {
+		if v, ok := r[i]; ok {
+			fmt.Printf(&quot;Рядок %d: %d від&#x27;ємних кратних 3\n&quot;, i, v)
+		}
+	}
+	if len(r) == 0 {
+		fmt.Println(&quot;Відповідних рядків немає&quot;)
+	}
+	fmt.Println(&quot;\n6. Сортування слів за довжиною&quot;)
+	fmt.Println(strings.Join(sortByLength(in.Text), &quot; &quot;))
+	fmt.Println(&quot;\n7. Масив структур&quot;)
+	fmt.Println(&quot;Співробітники зі стажем &gt;10 і зарплатою &gt;15000:&quot;)
+	for _, v := range senior(in.Employees) {
+		fmt.Printf(&quot;%s | %.2f грн | %d років\n&quot;, v.Name, v.Salary, v.Stage)
+	}
+	fmt.Println(&quot;Рядки без найдовшого:&quot;, removeLongest(in.Lines))
+	return nil
+}
+func main() {
+	path := &quot;input.json&quot;
+	if len(os.Args) &gt; 1 {
+		path = os.Args[1]
+	}
+	data, e := os.ReadFile(path)
+	var in Input
+	if e == nil {
+		e = json.Unmarshal(data, &amp;in)
+	}
+	if e == nil {
+		e = run(in)
+	}
+	if e != nil {
+		fmt.Fprintln(os.Stderr, &quot;Помилка:&quot;, e)
+		os.Exit(1)
+	}
+}
+</pre></details><h2>4. Результати виконання</h2><p>Для суми 32000 + 1000 спрацювала перевірка верхньої межі 32767. Перетворення 1250 г дало 1,25 кг. Цілочисельний лічильник від 3 до 50 формує 48 аргументів з кроком 0,1. Оскільки exp(−x) додатна, знак результату визначає cos(x²). Від’ємними є 21 значення. Після вставки та перестановки ключ 2 займає позиції 1 і 3. У першому та третьому рядках матриці знайдено відповідно два й одне від’ємне число. Умова пошуку співробітників виключає значення на межі зарплати або стажу.</p><h3>Виведення програми у файлі demo-output.txt</h3><img src="Result.png" alt="Result"><h2>5. Висновки</h2><p>Перевірено роботу масивів, зрізів, мап і структур. Обробка рядків за символами Unicode зберегла правильний порядок українських слів за довжиною.</p></html>
